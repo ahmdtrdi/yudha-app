@@ -172,10 +172,11 @@ export class GameCoordinationService
   async onApplicationBootstrap(): Promise<void> {
     if (!this.redis.enabled) return;
     await this.heartbeat();
-    this.heartbeatTimer = setInterval(
-      () => void this.heartbeat(),
-      REDIS_INSTANCE_HEARTBEAT_MS,
-    );
+    this.heartbeatTimer = setInterval(() => {
+      void this.heartbeat().catch((error: unknown) => {
+        this.logFailure('write heartbeat', error);
+      });
+    }, REDIS_INSTANCE_HEARTBEAT_MS);
     this.heartbeatTimer.unref?.();
   }
 

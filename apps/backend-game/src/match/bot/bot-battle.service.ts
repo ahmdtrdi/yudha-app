@@ -97,7 +97,14 @@ export class BotBattleService {
   private scheduleNextBotTurn(roomId: string): void {
     const delay =
       BOT_MIN_DELAY_MS + Math.random() * (BOT_MAX_DELAY_MS - BOT_MIN_DELAY_MS);
-    const timer = setTimeout(() => this.executeBotTurn(roomId), delay);
+    const timer = setTimeout(() => {
+      void this.executeBotTurn(roomId).catch((err: unknown) => {
+        this.logger.error(
+          `Bot turn failed for room ${roomId}: ${err instanceof Error ? err.message : String(err)}`,
+          err instanceof Error ? err.stack : undefined,
+        );
+      });
+    }, delay);
     this.botTimers.set(roomId, timer);
   }
 
@@ -209,15 +216,11 @@ export class BotBattleService {
       const deltas = await this.matchResultService.finalizeMatch(room);
       if (deltas && room.result) {
         room.result.progressionPersisted = deltas.progressionApplied;
-        room.result.finalState.playerA.pvpRatingDelta =
-          deltas.pvpRatingDeltaA;
-        room.result.finalState.playerA.pvpRatingAfter =
-          deltas.pvpRatingAfterA;
+        room.result.finalState.playerA.pvpRatingDelta = deltas.pvpRatingDeltaA;
+        room.result.finalState.playerA.pvpRatingAfter = deltas.pvpRatingAfterA;
         room.result.finalState.playerA.coinsDelta = deltas.coinsDeltaA;
-        room.result.finalState.playerB.pvpRatingDelta =
-          deltas.pvpRatingDeltaB;
-        room.result.finalState.playerB.pvpRatingAfter =
-          deltas.pvpRatingAfterB;
+        room.result.finalState.playerB.pvpRatingDelta = deltas.pvpRatingDeltaB;
+        room.result.finalState.playerB.pvpRatingAfter = deltas.pvpRatingAfterB;
         room.result.finalState.playerB.coinsDelta = deltas.coinsDeltaB;
       } else if (room.result) {
         room.result.progressionPersisted = false;

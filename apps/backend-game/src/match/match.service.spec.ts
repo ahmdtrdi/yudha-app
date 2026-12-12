@@ -551,4 +551,59 @@ describe('MatchService distributed coordination', () => {
       }),
     );
   });
+
+  it('catches unexpected rejections in async round and disconnect timers without crashing', async () => {
+    jest.useFakeTimers();
+    try {
+      const loggerErrorSpy = jest
+        .spyOn(
+          (service as unknown as { logger: { error: jest.Mock } }).logger,
+          'error',
+        )
+        .mockImplementation(() => undefined);
+
+      await service.registerSocket('socket-a', 'player-a');
+      await service.registerSocket('socket-b', 'player-b');
+      await service.handleJoinQueue('player-a', 'socket-a', {
+        mode: 'casual',
+      });
+      await service.handleJoinQueue('player-b', 'socket-b', {
+        mode: 'casual',
+      });
+
+      jest
+        .spyOn(
+          service as unknown as { handleRoundTimeout: () => Promise<void> },
+          'handleRoundTimeout',
+        )
+        .mockRejectedValueOnce(new Error('Simulated round timeout failure'));
+      jest
+        .spyOn(
+          service as unknown as {
+            handleDisconnectGraceExpired: () => Promise<void>;
+          },
+          'handleDisconnectGraceExpired',
+        )
+        .mockRejectedValueOnce(
+          new Error('Simulated disconnect forfeit failure'),
+        );
+
+      await service.handleDisconnect('socket-a');
+
+      await jest.advanceTimersByTimeAsync(
+        GameEngine.ROUND_BREAK_MS + GameEngine.ROUND_DURATION_MS,
+      );
+
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Simulated disconnect forfeit failure'),
+        expect.any(String),
+      );
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Simulated round timeout failure'),
+        expect.any(String),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

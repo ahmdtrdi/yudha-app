@@ -184,7 +184,14 @@ export class MatchService implements OnModuleInit, OnModuleDestroy {
       this.scheduleRoomCleanup(room.roomId);
     });
     this.matchmaking.setExpiryCallback((reservation) => {
-      void this.economy.release(reservation.owner.userId, 'private', 'expired');
+      void this.economy
+        .release(reservation.owner.userId, 'private', 'expired')
+        .catch((error: unknown) => {
+          this.logger.error(
+            `Failed to release expired private room energy for user ${reservation.owner.userId}: ${error instanceof Error ? error.message : String(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        });
       if (!this.emitServer) return;
       const payload: PrivateRoomCancelledPayload = {
         code: reservation.code,
@@ -1113,7 +1120,12 @@ export class MatchService implements OnModuleInit, OnModuleDestroy {
         payload.cardId,
         card?.timeLimitSeconds,
         (rId, uId, cId) => {
-          void this.handleCardTimeout(rId, uId, cId);
+          void this.handleCardTimeout(rId, uId, cId).catch((error: unknown) => {
+            this.logger.error(
+              `Card timeout failed for room ${rId} user ${uId} card ${cId}: ${error instanceof Error ? error.message : String(error)}`,
+              error instanceof Error ? error.stack : undefined,
+            );
+          });
         },
       );
     }
@@ -1418,7 +1430,12 @@ export class MatchService implements OnModuleInit, OnModuleDestroy {
     const delay = Math.max(0, room.roundEndsAt.getTime() - Date.now());
     const timer = setTimeout(() => {
       this.roundTimers.delete(room.roomId);
-      void this.handleRoundTimeout(room.roomId);
+      void this.handleRoundTimeout(room.roomId).catch((error: unknown) => {
+        this.logger.error(
+          `Round timeout failed for room ${room.roomId}: ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      });
     }, delay);
     timer.unref?.();
     this.roundTimers.set(room.roomId, timer);
@@ -1637,7 +1654,14 @@ export class MatchService implements OnModuleInit, OnModuleDestroy {
     const key = this.disconnectTimerKey(room.roomId, userId);
     const timer = setTimeout(() => {
       this.disconnectTimers.delete(key);
-      void this.handleDisconnectGraceExpired(room.roomId, userId);
+      void this.handleDisconnectGraceExpired(room.roomId, userId).catch(
+        (error: unknown) => {
+          this.logger.error(
+            `Disconnect forfeit failed for room ${room.roomId} user ${userId}: ${error instanceof Error ? error.message : String(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        },
+      );
     }, MatchService.DISCONNECT_GRACE_MS);
     timer.unref?.();
     this.disconnectTimers.set(key, timer);
@@ -2077,7 +2101,12 @@ export class MatchService implements OnModuleInit, OnModuleDestroy {
   private scheduleQueueLease(entry: RedisQueueEntry): void {
     this.clearQueueLease(entry.userId);
     const timer = setTimeout(() => {
-      void this.refreshQueueLease(entry);
+      void this.refreshQueueLease(entry).catch((error: unknown) => {
+        this.logger.error(
+          `Queue lease refresh failed for user ${entry.userId}: ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      });
     }, 10_000);
     timer.unref?.();
     this.queueLeaseTimers.set(entry.userId, timer);
@@ -2106,7 +2135,12 @@ export class MatchService implements OnModuleInit, OnModuleDestroy {
   private scheduleRoomRouteRefresh(route: RoomRoute): void {
     this.clearRoomRouteRefresh(route.roomId);
     const timer = setTimeout(() => {
-      void this.refreshRoomRoute(route);
+      void this.refreshRoomRoute(route).catch((error: unknown) => {
+        this.logger.error(
+          `Room route refresh failed for room ${route.roomId}: ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      });
     }, 60_000);
     timer.unref?.();
     this.roomRouteTimers.set(route.roomId, timer);

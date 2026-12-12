@@ -79,7 +79,9 @@ export type SocketCommandErrorCode =
   | 'AD_REWARD_LIMIT_REACHED'
   | 'AD_VERIFICATION_FAILED'
   | 'PRO_ALREADY_ACTIVE'
-  | 'PRO_SKIN_NOT_ELIGIBLE';
+  | 'PRO_SKIN_NOT_ELIGIBLE'
+  | 'UNAUTHORIZED'
+  | 'INTERNAL_ERROR';
 
 export type SocketCommandAck<T> =
   | { data: T; requestId: string }

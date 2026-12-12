@@ -34,9 +34,16 @@ export class RedisService implements OnApplicationShutdown {
       this.config.get<string>('GAME_INSTANCE_ID')?.trim() ||
       `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
 
-    if (!this.enabled) return;
-    if (!url?.startsWith('rediss://')) {
-      throw new Error('REDIS_URL must use the rediss:// TLS scheme.');
+    if (!this.enabled || !url) return;
+    const requireTls = this.isEnabledFlag(
+      this.config.get<string>('REDIS_REQUIRE_TLS'),
+    );
+    if (requireTls) {
+      if (!url.startsWith('rediss://')) {
+        throw new Error('REDIS_URL must use the rediss:// TLS scheme.');
+      }
+    } else if (!url.startsWith('redis://') && !url.startsWith('rediss://')) {
+      throw new Error('REDIS_URL must use the redis:// or rediss:// scheme.');
     }
 
     this.clients.set('command', this.createClient(url, 'command'));
@@ -138,7 +145,7 @@ export class RedisService implements OnApplicationShutdown {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
       connectTimeout: 5_000,
-      commandTimeout: 2_000,
+      commandTimeout: 5_000,
       connectionName: `yudha-game:${this.instanceId}:${name}`,
       retryStrategy: (attempt) => Math.min(250 * 2 ** (attempt - 1), 5_000),
     });
@@ -152,6 +159,12 @@ export class RedisService implements OnApplicationShutdown {
       this.logger.error(`Redis ${name} error: ${this.errorMessage(error)}`),
     );
     return client;
+  }
+
+  private isEnabledFlag(value: string | undefined): boolean {
+    if (!value) return false;
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1';
   }
 
   private errorMessage(error: unknown): string {
