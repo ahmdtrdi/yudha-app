@@ -5,10 +5,12 @@ import { MatchService } from './match.service';
 
 describe('MatchGateway', () => {
   let gateway: MatchGateway;
+  const getUser = jest.fn();
   const matchService = {
     setEmitServer: jest.fn(),
-    registerSocket: jest.fn(),
+    registerSocket: jest.fn(() => Promise.resolve({ emits: [] })),
     getUserIdForSocket: jest.fn(),
+    handleAcknowledgedCommand: jest.fn(),
     handleDisconnect: jest.fn(() => ({ emits: [] })),
     handleJoinQueue: jest.fn(() => ({ emits: [] })),
     handleCancelQueue: jest.fn(() => ({ emits: [] })),
@@ -27,7 +29,9 @@ describe('MatchGateway', () => {
         {
           provide: SupabaseService,
           useValue: {
-            getClient: jest.fn(),
+            getClient: jest.fn(() => ({
+              auth: { getUser },
+            })),
           },
         },
         {
@@ -39,6 +43,7 @@ describe('MatchGateway', () => {
 
     gateway = module.get<MatchGateway>(MatchGateway);
     jest.clearAllMocks();
+    matchService.registerSocket.mockResolvedValue({ emits: [] });
   });
 
   it('should be defined', () => {
@@ -81,5 +86,103 @@ describe('MatchGateway', () => {
     expect(acknowledgement.mock.invocationCallOrder[0]).toBeLessThan(
       emit.mock.invocationCallOrder[0],
     );
+  });
+
+  it('waits for pending authentication when join_queue arrives immediately after connect', async () => {
+    const registeredUsers = new Map<string, string>();
+    let resolveAuth!: (value: unknown) => void;
+    getUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAuth = resolve;
+      }),
+    );
+    matchService.registerSocket.mockImplementation(
+      (socketId: string, userId: string) => {
+        registeredUsers.set(socketId, userId);
+        return Promise.resolve({ emits: [] });
+      },
+    );
+    matchService.getUserIdForSocket.mockImplementation((socketId: string) =>
+      registeredUsers.get(socketId),
+    );
+    matchService.handleAcknowledgedCommand.mockResolvedValue({
+      ack: {
+        data: { accepted: true, operation: 'join_queue' },
+        requestId: 'req-1',
+      },
+      emits: [],
+    });
+
+    const client = {
+      id: 'socket-fast',
+      disconnected: false,
+      handshake: { auth: { token: 'valid-token' }, headers: {} },
+      emit: jest.fn(),
+      disconnect: jest.fn(),
+    };
+    const acknowledgement = jest.fn();
+
+    const connection = gateway.handleConnection(client as never);
+    const join = gateway.handleJoinQueue(
+      client as never,
+      { commandId: 'cmd-1', mode: 'casual' },
+      acknowledgement,
+    );
+
+    expect(matchService.handleAcknowledgedCommand).not.toHaveBeenCalled();
+
+    resolveAuth({ data: { user: { id: 'user-fast' } }, error: null });
+    await Promise.all([connection, join]);
+
+    expect(matchService.handleAcknowledgedCommand).toHaveBeenCalledWith(
+      'user-fast',
+      'cmd-1',
+      'join_queue',
+      { commandId: 'cmd-1', mode: 'casual' },
+      expect.any(Function),
+    );
+    expect(acknowledgement).toHaveBeenCalledWith({
+      data: { accepted: true, operation: 'join_queue' },
+      requestId: 'req-1',
+    });
+    expect(client.emit).not.toHaveBeenCalledWith('error', expect.anything());
+  });
+
+  it('returns an UNAUTHORIZED ack when pending authentication fails', async () => {
+    getUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: 'Invalid token' },
+    });
+    matchService.getUserIdForSocket.mockReturnValue(undefined);
+
+    const client = {
+      id: 'socket-bad',
+      disconnected: false,
+      handshake: { auth: { token: 'bad-token' }, headers: {} },
+      emit: jest.fn(),
+      disconnect: jest.fn(),
+    };
+    const acknowledgement = jest.fn();
+
+    const connection = gateway.handleConnection(client as never);
+    const join = gateway.handleJoinQueue(
+      client as never,
+      { commandId: 'cmd-2', mode: 'casual' },
+      acknowledgement,
+    );
+
+    await Promise.all([connection, join]);
+
+    expect(client.disconnect).toHaveBeenCalledTimes(1);
+    const ackCalls = acknowledgement.mock.calls as Array<[unknown]>;
+    expect(ackCalls).toHaveLength(1);
+    expect(ackCalls[0][0]).toEqual({
+      error: {
+        code: 'UNAUTHORIZED',
+        message: 'Socket is not authenticated.',
+        details: { recoverable: false },
+        requestId: expect.any(String) as unknown,
+      },
+    });
   });
 });

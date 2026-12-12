@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Ack,
   ConnectedSocket,
@@ -19,6 +20,7 @@ import type {
   JoinPrivateRoomPayload,
   OpenCardPayload,
   PlayCardPayload,
+  SocketCommandAck,
   SurrenderPayload,
 } from '../contracts/match.payloads';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -35,6 +37,8 @@ export class MatchGateway
   @WebSocketServer()
   server: Server;
 
+  private readonly authentication = new Map<string, Promise<void>>();
+
   constructor(
     private readonly supabaseService: SupabaseService,
     private readonly matchService: MatchService,
@@ -48,7 +52,17 @@ export class MatchGateway
     });
   }
 
-  async handleConnection(client: Socket) {
+  handleConnection(client: Socket): Promise<void> {
+    const pending = this.authenticate(client).finally(() => {
+      if (this.authentication.get(client.id) === pending) {
+        this.authentication.delete(client.id);
+      }
+    });
+    this.authentication.set(client.id, pending);
+    return pending;
+  }
+
+  private async authenticate(client: Socket): Promise<void> {
     try {
       const authToken: unknown = client.handshake.auth?.token;
       let token = typeof authToken === 'string' ? authToken : undefined;
@@ -65,6 +79,7 @@ export class MatchGateway
       } = await supabase.auth.getUser(token);
 
       if (error || !user) throw new Error('Invalid token');
+      if (client.disconnected) return;
 
       this.emitAll(await this.matchService.registerSocket(client.id, user.id));
       client.emit('connection_success', { message: 'Welcome to the Arena!' });
@@ -77,6 +92,11 @@ export class MatchGateway
   }
 
   async handleDisconnect(client: Socket) {
+    const pending = this.authentication.get(client.id);
+    this.authentication.delete(client.id);
+    if (pending) {
+      await pending;
+    }
     this.emitAll(await this.matchService.handleDisconnect(client.id));
   }
 
@@ -98,7 +118,7 @@ export class MatchGateway
     @MessageBody() payload?: JoinQueuePayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleAcknowledgedCommand(
@@ -118,7 +138,7 @@ export class MatchGateway
     @MessageBody() payload?: CancelQueuePayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleAcknowledgedCommand(
@@ -138,7 +158,7 @@ export class MatchGateway
     @MessageBody() payload: CreatePrivateRoomPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleCreatePrivateRoom(
@@ -156,7 +176,7 @@ export class MatchGateway
     @MessageBody() payload: JoinPrivateRoomPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleJoinPrivateRoom(userId, client.id, payload),
@@ -170,7 +190,7 @@ export class MatchGateway
     @MessageBody() payload: CancelPrivateRoomPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleCancelPrivateRoom(
@@ -188,7 +208,7 @@ export class MatchGateway
     @MessageBody() payload: OpenCardPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleAcknowledgedCommand(
@@ -208,7 +228,7 @@ export class MatchGateway
     @MessageBody() payload: PlayCardPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleAcknowledgedCommand(
@@ -228,7 +248,7 @@ export class MatchGateway
     @MessageBody() payload: SurrenderPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = this.requireUser(client);
+    const userId = await this.requireUser(client, acknowledgement);
     if (!userId) return;
     this.deliverPrivateResult(
       await this.matchService.handleAcknowledgedCommand(
@@ -256,10 +276,27 @@ export class MatchGateway
     this.emitAll(result);
   }
 
-  private requireUser(client: Socket): string | undefined {
+  private async requireUser(
+    client: Socket,
+    acknowledgement?: (payload: unknown) => void,
+  ): Promise<string | undefined> {
+    // Socket.IO can deliver commands while handleConnection awaits Supabase.
+    const pending = this.authentication.get(client.id);
+    if (pending) {
+      await pending;
+    }
     const userId = this.matchService.getUserIdForSocket(client.id);
     if (!userId) {
-      client.emit('error', { message: 'Socket is not authenticated.' });
+      const message = 'Socket is not authenticated.';
+      client.emit('error', { message });
+      acknowledgement?.({
+        error: {
+          code: 'UNAUTHORIZED',
+          message,
+          details: { recoverable: false },
+          requestId: randomUUID(),
+        },
+      } satisfies SocketCommandAck<never>);
       return undefined;
     }
     return userId;
