@@ -185,4 +185,91 @@ describe('MatchGateway', () => {
       },
     });
   });
+
+  it('returns a structured INTERNAL_ERROR ack when a message handler throws unexpectedly', async () => {
+    const loggerErrorSpy = jest
+      .spyOn(
+        (gateway as unknown as { logger: { error: jest.Mock } }).logger,
+        'error',
+      )
+      .mockImplementation(() => undefined);
+    matchService.getUserIdForSocket.mockReturnValue('player-a');
+    matchService.handleAcknowledgedCommand.mockRejectedValueOnce(
+      new Error('Unexpected Redis crash'),
+    );
+
+    const client = { id: 'socket-a', emit: jest.fn() };
+    const acknowledgement = jest.fn();
+
+    await expect(
+      gateway.handleJoinQueue(
+        client as never,
+        { commandId: 'cmd-err', mode: 'ranked' },
+        acknowledgement,
+      ),
+    ).resolves.toBeUndefined();
+
+    const ackCalls = acknowledgement.mock.calls as Array<[unknown]>;
+    expect(ackCalls).toHaveLength(1);
+    expect(ackCalls[0][0]).toEqual({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Terjadi kesalahan pada server. Coba lagi.',
+        details: { recoverable: true },
+        requestId: expect.any(String) as unknown,
+      },
+    });
+    expect(client.emit).toHaveBeenCalledWith('error', {
+      code: 'INTERNAL_ERROR',
+      message: 'Terjadi kesalahan pada server. Coba lagi.',
+      details: { recoverable: true },
+      requestId: expect.any(String) as unknown,
+    });
+    expect(loggerErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Unexpected Redis crash'),
+      expect.any(String),
+    );
+  });
+
+  it('does not call acknowledgement twice if emitting domain events fails', async () => {
+    jest
+      .spyOn(
+        (gateway as unknown as { logger: { error: jest.Mock } }).logger,
+        'error',
+      )
+      .mockImplementation(() => undefined);
+    gateway.server = {
+      to: jest.fn(() => {
+        throw new Error('Adapter emit failed');
+      }),
+    } as never;
+    matchService.getUserIdForSocket.mockReturnValue('player-a');
+    matchService.handleCreatePrivateRoom.mockResolvedValue({
+      ack: { data: { code: 'ABC234' }, requestId: 'req-ok' },
+      emits: [
+        {
+          socketId: 'socket-a',
+          event: 'private_room_created',
+          payload: { code: 'ABC234' },
+        },
+      ],
+    });
+
+    const client = { id: 'socket-a', emit: jest.fn() };
+    const acknowledgement = jest.fn();
+
+    await expect(
+      gateway.handleCreatePrivateRoom(
+        client as never,
+        { commandId: 'cmd-emit-fail' },
+        acknowledgement,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(acknowledgement).toHaveBeenCalledTimes(1);
+    expect(acknowledgement).toHaveBeenCalledWith({
+      data: { code: 'ABC234' },
+      requestId: 'req-ok',
+    });
+  });
 });

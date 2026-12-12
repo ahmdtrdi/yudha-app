@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   Ack,
@@ -37,6 +38,7 @@ export class MatchGateway
   @WebSocketServer()
   server: Server;
 
+  private readonly logger = new Logger(MatchGateway.name);
   private readonly authentication = new Map<string, Promise<void>>();
 
   constructor(
@@ -92,12 +94,19 @@ export class MatchGateway
   }
 
   async handleDisconnect(client: Socket) {
-    const pending = this.authentication.get(client.id);
-    this.authentication.delete(client.id);
-    if (pending) {
-      await pending;
+    try {
+      const pending = this.authentication.get(client.id);
+      this.authentication.delete(client.id);
+      if (pending) {
+        await pending;
+      }
+      this.emitAll(await this.matchService.handleDisconnect(client.id));
+    } catch (error) {
+      this.logger.error(
+        `Unhandled disconnect error for socket ${client.id}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
-    this.emitAll(await this.matchService.handleDisconnect(client.id));
   }
 
   @SubscribeMessage('ping_server')
@@ -118,17 +127,18 @@ export class MatchGateway
     @MessageBody() payload?: JoinQueuePayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleAcknowledgedCommand(
-        userId,
-        payload?.commandId,
-        CLIENT_MATCH_EVENTS.joinQueue,
-        payload,
-        () => this.matchService.handleJoinQueue(userId, client.id, payload),
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.joinQueue,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleAcknowledgedCommand(
+          userId,
+          payload?.commandId,
+          CLIENT_MATCH_EVENTS.joinQueue,
+          payload,
+          () => this.matchService.handleJoinQueue(userId, client.id, payload),
+        ),
     );
   }
 
@@ -138,17 +148,18 @@ export class MatchGateway
     @MessageBody() payload?: CancelQueuePayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleAcknowledgedCommand(
-        userId,
-        payload?.commandId,
-        CLIENT_MATCH_EVENTS.cancelQueue,
-        payload,
-        () => this.matchService.handleCancelQueue(userId, client.id),
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.cancelQueue,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleAcknowledgedCommand(
+          userId,
+          payload?.commandId,
+          CLIENT_MATCH_EVENTS.cancelQueue,
+          payload,
+          () => this.matchService.handleCancelQueue(userId, client.id),
+        ),
     );
   }
 
@@ -158,15 +169,12 @@ export class MatchGateway
     @MessageBody() payload: CreatePrivateRoomPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleCreatePrivateRoom(
-        userId,
-        client.id,
-        payload,
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.createPrivateRoom,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleCreatePrivateRoom(userId, client.id, payload),
     );
   }
 
@@ -176,11 +184,12 @@ export class MatchGateway
     @MessageBody() payload: JoinPrivateRoomPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleJoinPrivateRoom(userId, client.id, payload),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.joinPrivateRoom,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleJoinPrivateRoom(userId, client.id, payload),
     );
   }
 
@@ -190,15 +199,12 @@ export class MatchGateway
     @MessageBody() payload: CancelPrivateRoomPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleCancelPrivateRoom(
-        userId,
-        client.id,
-        payload,
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.cancelPrivateRoom,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleCancelPrivateRoom(userId, client.id, payload),
     );
   }
 
@@ -208,17 +214,18 @@ export class MatchGateway
     @MessageBody() payload: OpenCardPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleAcknowledgedCommand(
-        userId,
-        payload?.commandId,
-        CLIENT_MATCH_EVENTS.openCard,
-        payload,
-        () => this.matchService.handleOpenCard(userId, client.id, payload),
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.openCard,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleAcknowledgedCommand(
+          userId,
+          payload?.commandId,
+          CLIENT_MATCH_EVENTS.openCard,
+          payload,
+          () => this.matchService.handleOpenCard(userId, client.id, payload),
+        ),
     );
   }
 
@@ -228,17 +235,18 @@ export class MatchGateway
     @MessageBody() payload: PlayCardPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleAcknowledgedCommand(
-        userId,
-        payload?.commandId,
-        CLIENT_MATCH_EVENTS.playCard,
-        payload,
-        () => this.matchService.handlePlayCard(userId, client.id, payload),
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.playCard,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleAcknowledgedCommand(
+          userId,
+          payload?.commandId,
+          CLIENT_MATCH_EVENTS.playCard,
+          payload,
+          () => this.matchService.handlePlayCard(userId, client.id, payload),
+        ),
     );
   }
 
@@ -248,32 +256,78 @@ export class MatchGateway
     @MessageBody() payload: SurrenderPayload,
     @Ack() acknowledgement?: (payload: unknown) => void,
   ) {
-    const userId = await this.requireUser(client, acknowledgement);
-    if (!userId) return;
-    this.deliverPrivateResult(
-      await this.matchService.handleAcknowledgedCommand(
-        userId,
-        payload?.commandId,
-        CLIENT_MATCH_EVENTS.surrender,
-        payload,
-        () => this.matchService.handleSurrender(userId, client.id, payload),
-      ),
+    await this.executeAuthorizedCommand(
+      CLIENT_MATCH_EVENTS.surrender,
+      client,
       acknowledgement,
+      (userId) =>
+        this.matchService.handleAcknowledgedCommand(
+          userId,
+          payload?.commandId,
+          CLIENT_MATCH_EVENTS.surrender,
+          payload,
+          () => this.matchService.handleSurrender(userId, client.id, payload),
+        ),
     );
+  }
+
+  private async executeAuthorizedCommand(
+    event: string,
+    client: Socket,
+    acknowledgement: ((payload: unknown) => void) | undefined,
+    handler: (userId: string) => Promise<PrivateCommandResult>,
+  ): Promise<void> {
+    let ackSent = false;
+    try {
+      const userId = await this.requireUser(client, acknowledgement);
+      if (!userId) return;
+      const result = await handler(userId);
+      acknowledgement?.(result.ack);
+      ackSent = true;
+      this.emitAll(result);
+    } catch (error) {
+      this.handleUnexpectedError(
+        event,
+        client,
+        error,
+        ackSent ? undefined : acknowledgement,
+      );
+    }
+  }
+
+  private handleUnexpectedError(
+    event: string,
+    client: Socket,
+    error: unknown,
+    acknowledgement?: (payload: unknown) => void,
+  ): void {
+    const requestId = randomUUID();
+    const detail = error instanceof Error ? error.message : String(error);
+    this.logger.error(
+      `Unhandled error in ${event} for socket ${client.id} (requestId=${requestId}): ${detail}`,
+      error instanceof Error ? error.stack : undefined,
+    );
+    const ackError: SocketCommandAck<never> = {
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Terjadi kesalahan pada server. Coba lagi.',
+        details: { recoverable: true },
+        requestId,
+      },
+    };
+    acknowledgement?.(ackError);
+    client.emit('error', {
+      code: 'INTERNAL_ERROR',
+      message: ackError.error.message,
+      details: ackError.error.details,
+      requestId,
+    });
   }
 
   private emitAll(result: MatchServiceResult): void {
     for (const emit of result.emits) {
       this.server.to(emit.socketId).emit(emit.event, emit.payload);
     }
-  }
-
-  private deliverPrivateResult(
-    result: PrivateCommandResult,
-    acknowledgement?: (payload: unknown) => void,
-  ): void {
-    acknowledgement?.(result.ack);
-    this.emitAll(result);
   }
 
   private async requireUser(

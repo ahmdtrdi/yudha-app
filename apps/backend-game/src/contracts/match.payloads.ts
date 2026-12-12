@@ -80,7 +80,8 @@ export type SocketCommandErrorCode =
   | 'AD_VERIFICATION_FAILED'
   | 'PRO_ALREADY_ACTIVE'
   | 'PRO_SKIN_NOT_ELIGIBLE'
-  | 'UNAUTHORIZED';
+  | 'UNAUTHORIZED'
+  | 'INTERNAL_ERROR';
 
 export type SocketCommandAck<T> =
   | { data: T; requestId: string }
