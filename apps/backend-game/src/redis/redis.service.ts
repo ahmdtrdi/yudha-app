@@ -145,7 +145,7 @@ export class RedisService implements OnApplicationShutdown {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
       connectTimeout: 5_000,
-      commandTimeout: 2_000,
+      commandTimeout: 5_000,
       connectionName: `yudha-game:${this.instanceId}:${name}`,
       retryStrategy: (attempt) => Math.min(250 * 2 ** (attempt - 1), 5_000),
     });
