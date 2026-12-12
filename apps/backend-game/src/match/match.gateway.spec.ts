@@ -1,4 +1,9 @@
+import type { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import {
+  io as createSocketClient,
+  type Socket as ClientSocket,
+} from 'socket.io-client';
 import { SupabaseService } from '../supabase/supabase.service';
 import { MatchGateway } from './match.gateway';
 import { MatchService } from './match.service';
@@ -270,6 +275,129 @@ describe('MatchGateway', () => {
     expect(acknowledgement).toHaveBeenCalledWith({
       data: { code: 'ABC234' },
       requestId: 'req-ok',
+    });
+  });
+
+  it('does not expose the debug ping_server handler', () => {
+    expect('handlePing' in gateway).toBe(false);
+  });
+
+  describe('WebSocket transport CORS and fast-client auth', () => {
+    const previousOrigins = process.env.CORS_ALLOWED_ORIGINS;
+    let app: INestApplication;
+    let baseUrl: string;
+    const sockets: ClientSocket[] = [];
+
+    beforeEach(async () => {
+      process.env.CORS_ALLOWED_ORIGINS = 'https://yudha.app';
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          MatchGateway,
+          {
+            provide: SupabaseService,
+            useValue: {
+              getClient: jest.fn(() => ({
+                auth: { getUser },
+              })),
+            },
+          },
+          {
+            provide: MatchService,
+            useValue: matchService,
+          },
+        ],
+      }).compile();
+
+      app = module.createNestApplication();
+      await app.listen(0, '127.0.0.1');
+      const httpServer = app.getHttpServer() as {
+        address: () => { port: number };
+      };
+      const address = httpServer.address();
+      baseUrl = `http://127.0.0.1:${address.port}`;
+    });
+
+    afterEach(async () => {
+      for (const socket of sockets.splice(0)) {
+        socket.disconnect();
+      }
+      await app.close();
+      if (previousOrigins === undefined) {
+        delete process.env.CORS_ALLOWED_ORIGINS;
+      } else {
+        process.env.CORS_ALLOWED_ORIGINS = previousOrigins;
+      }
+    });
+
+    it('rejects WebSocket connections from unauthorized origins', async () => {
+      const socket = createSocketClient(`${baseUrl}/match`, {
+        transports: ['websocket'],
+        extraHeaders: { Origin: 'https://evil.example' },
+        auth: { token: 'valid-token' },
+        reconnection: false,
+      });
+      sockets.push(socket);
+
+      const error = await new Promise<Error>((resolve, reject) => {
+        socket.once('connect', () =>
+          reject(new Error('Unauthorized origin should have been rejected.')),
+        );
+        socket.once('connect_error', (err) => resolve(err));
+      });
+
+      expect(error).toBeInstanceOf(Error);
+    });
+
+    it('accepts authorized origins and authenticates immediate join_queue emits', async () => {
+      const registeredUsers = new Map<string, string>();
+      getUser.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => {
+              resolve({ data: { user: { id: 'user-live' } }, error: null });
+            }, 30);
+          }),
+      );
+      matchService.registerSocket.mockImplementation(
+        (socketId: string, userId: string) => {
+          registeredUsers.set(socketId, userId);
+          return Promise.resolve({ emits: [] });
+        },
+      );
+      matchService.getUserIdForSocket.mockImplementation((socketId: string) =>
+        registeredUsers.get(socketId),
+      );
+      matchService.handleAcknowledgedCommand.mockResolvedValue({
+        ack: {
+          data: { accepted: true, operation: 'join_queue' },
+          requestId: 'req-live',
+        },
+        emits: [],
+      });
+
+      const socket = createSocketClient(`${baseUrl}/match`, {
+        transports: ['websocket'],
+        extraHeaders: { Origin: 'https://yudha.app' },
+        auth: { token: 'valid-token' },
+        reconnection: false,
+      });
+      sockets.push(socket);
+
+      const ack = await new Promise<unknown>((resolve, reject) => {
+        socket.once('connect_error', reject);
+        socket.once('connect', () => {
+          socket.emit(
+            'join_queue',
+            { commandId: 'cmd-live', mode: 'casual' },
+            (response: unknown) => resolve(response),
+          );
+        });
+      });
+
+      expect(ack).toEqual({
+        data: { accepted: true, operation: 'join_queue' },
+        requestId: 'req-live',
+      });
     });
   });
 });

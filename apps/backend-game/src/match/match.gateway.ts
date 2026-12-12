@@ -24,6 +24,7 @@ import type {
   SocketCommandAck,
   SurrenderPayload,
 } from '../contracts/match.payloads';
+import { allowWebSocketRequest, matchGatewayCorsOptions } from '../cors.config';
 import { SupabaseService } from '../supabase/supabase.service';
 import {
   MatchService,
@@ -31,7 +32,11 @@ import {
   type PrivateCommandResult,
 } from './match.service';
 
-@WebSocketGateway({ namespace: '/match', cors: true })
+@WebSocketGateway({
+  namespace: '/match',
+  cors: matchGatewayCorsOptions,
+  allowRequest: allowWebSocketRequest,
+})
 export class MatchGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
@@ -107,18 +112,6 @@ export class MatchGateway
         error instanceof Error ? error.stack : undefined,
       );
     }
-  }
-
-  @SubscribeMessage('ping_server')
-  handlePing(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: unknown,
-  ) {
-    const playerId = this.matchService.getUserIdForSocket(client.id);
-    client.emit('pong_client', {
-      message: `Hello player ${playerId}, I received your data!`,
-      yourData: payload,
-    });
   }
 
   @SubscribeMessage(CLIENT_MATCH_EVENTS.joinQueue)
