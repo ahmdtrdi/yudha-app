@@ -234,6 +234,49 @@ describe('BotBattleService', () => {
 
       expect(emitCallback).not.toHaveBeenCalled();
     });
+
+    it('does not crash when DB persistence fails on a finishing bot turn', async () => {
+      const emitCallback = jest.fn();
+      service.setEmitCallback(emitCallback);
+      mockMatchResultService.finalizeMatch.mockRejectedValueOnce(
+        new Error('Simulated DB error'),
+      );
+
+      const room = await service.createBotMatch('user-a', 'socket-a');
+      roomManager.registerSocket('socket-a', 'user-a');
+      room.playerBRoundWins = 1;
+      room.players.playerA.hp = 1;
+
+      await jest.advanceTimersByTimeAsync(6_000);
+
+      expect(mockMatchResultService.finalizeMatch).toHaveBeenCalledWith(room);
+      expect(room.result?.progressionPersisted).toBe(false);
+      expect(emitCallback).toHaveBeenCalled();
+    });
+
+    it('catches and logs unexpected rejections from executeBotTurn without crashing', async () => {
+      const loggerErrorSpy = jest
+        .spyOn(
+          (service as unknown as { logger: { error: jest.Mock } }).logger,
+          'error',
+        )
+        .mockImplementation(() => undefined);
+      jest
+        .spyOn(
+          service as unknown as { executeBotTurn: () => Promise<void> },
+          'executeBotTurn',
+        )
+        .mockRejectedValueOnce(new Error('Unexpected bot turn failure'));
+
+      await service.createBotMatch('user-a', 'socket-a');
+
+      await jest.advanceTimersByTimeAsync(6_000);
+
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Unexpected bot turn failure'),
+        expect.any(String),
+      );
+    });
   });
 
   describe('setEmitCallback', () => {
