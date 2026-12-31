@@ -15,7 +15,7 @@ const recovery = await read('recovery/20260910130000_backfill_solo_learning.sql'
 const base = await read('bootstrapv2.sql');
 const foundation = await read('migrations/20260901090000_learning_v2_analytics_foundation.sql');
 const gate = await read('migrations/20260817050000_gate_0_1_learning_foundation.sql');
-const solo = await read('migrations/20260901090000_solo_balanced_standard.sql');
+const solo = await read('migrations/20260901100000_solo_balanced_standard.sql');
 const alignment = await read('migrations/20260902120000_solo_learning_v2_alignment.sql');
 const mechanics = await read('migrations/20260903150000_solo_focus_speed_mechanics.sql');
 const table = (sql, name) => {

@@ -36,7 +36,6 @@ describe('InterviewSpeechGateway', () => {
       get: jest.fn((key: string, fallback?: string) => {
         const values: Record<string, string> = {
           INTERVIEW_LIVE_SPEECH_ENABLED: 'true',
-          ENABLE_INTERVIEW_DEV_TOKENS: 'false',
           NODE_ENV: 'test',
         };
         return values[key] ?? fallback;
@@ -100,6 +99,22 @@ describe('InterviewSpeechGateway', () => {
     expect(client.data.userId).toBeUndefined();
     expect(client.disconnect).toHaveBeenCalledWith(true);
   });
+
+  it.each(['dev-token', 'dummy-token'])(
+    'does not bypass authentication for %s',
+    async (token) => {
+      const client = socket({ token });
+      supabaseService.getClient().auth.getUser.mockResolvedValue({
+        data: { user: null },
+        error: { message: 'invalid token' },
+      });
+
+      await gateway.handleConnection(client);
+
+      expect(client.data.userId).toBeUndefined();
+      expect(client.disconnect).toHaveBeenCalledWith(true);
+    },
+  );
 
   it('advertises the PCM contract for an owned voice session', async () => {
     const client = socket();

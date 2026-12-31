@@ -4,12 +4,15 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ApiExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>();
     const request = host.switchToHttp().getRequest<Request>();
@@ -23,10 +26,23 @@ export class ApiExceptionFilter implements ExceptionFilter {
       code === 'IDEMPOTENCY_KEY_REUSED'
         ? 'Kunci idempotensi sudah digunakan untuk permintaan yang berbeda.'
         : code === 'GUARDRAIL_VIOLATION'
-        ? rawMessage.replace(/^GUARDRAIL_VIOLATION:\s*/, '')
-        : rawMessage;
+          ? rawMessage.replace(/^GUARDRAIL_VIOLATION:\s*/, '')
+          : rawMessage;
     const requestId =
       this.header(request.headers['x-request-id']) ?? randomUUID();
+
+    if (status >= 500) {
+      const method = request.method ?? 'UNKNOWN';
+      const path = request.originalUrl ?? request.url ?? 'unknown';
+      const detail =
+        exception instanceof Error ? exception.message : String(exception);
+      const stack = exception instanceof Error ? exception.stack : undefined;
+      this.logger.error(
+        `[${requestId}] ${method} ${path} -> ${status} (${code}): ${detail}`,
+        stack,
+      );
+    }
+
     response.setHeader('x-request-id', requestId);
     response.status(status).json({
       error: {
@@ -81,6 +97,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (status === HttpStatus.FORBIDDEN) return 'FORBIDDEN';
     if (status === HttpStatus.NOT_FOUND) return 'NOT_FOUND';
     if (status === HttpStatus.CONFLICT) return 'CONFLICT';
+    if (status === HttpStatus.TOO_MANY_REQUESTS) return 'RATE_LIMITED';
     return 'INTERNAL_ERROR';
   }
 

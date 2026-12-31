@@ -45,7 +45,12 @@ export class ProService {
           durationDays: 30,
           checkoutEnabled: false,
           disabledCode: 'FEATURE_DISABLED',
-          benefits: { unlimitedEnergy: true, monthlyYCoins: 500 },
+          benefits: {
+            unlimitedEnergy: true,
+            elevatedDailyCoinCap: true,
+            exclusiveSkinSelection: true,
+            adSuppression: true,
+          },
         },
         entitlement: economy.pro,
         exclusiveSkins: items ?? [],

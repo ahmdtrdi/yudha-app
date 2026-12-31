@@ -1,7 +1,13 @@
 import { Body, Controller, Post } from '@nestjs/common';
-import { AuthService, type LoginPayload, type RegisterPayload } from './auth.service';
+import { Throttle } from '@nestjs/throttler';
+import {
+  AuthService,
+  type LoginPayload,
+  type RegisterPayload,
+} from './auth.service';
 
 @Controller('auth')
+@Throttle({ default: { ttl: 60_000, limit: 10 } })
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 

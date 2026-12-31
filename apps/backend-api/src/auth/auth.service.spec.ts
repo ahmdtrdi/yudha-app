@@ -7,10 +7,19 @@ describe('AuthService', () => {
   let service: AuthService;
   const signUp = jest.fn();
   const signInWithPassword = jest.fn();
+  const createAuthClient = jest.fn();
+  const getClient = jest.fn();
 
   beforeEach(async () => {
     signUp.mockReset();
     signInWithPassword.mockReset();
+    createAuthClient.mockReset().mockReturnValue({
+      auth: {
+        signUp,
+        signInWithPassword,
+      },
+    });
+    getClient.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -18,12 +27,8 @@ describe('AuthService', () => {
         {
           provide: SupabaseService,
           useValue: {
-            getClient: () => ({
-              auth: {
-                signUp,
-                signInWithPassword,
-              },
-            }),
+            createAuthClient,
+            getClient,
           },
         },
       ],
@@ -101,6 +106,8 @@ describe('AuthService', () => {
       email: 'player@example.com',
       password: 'secret123',
     });
+    expect(createAuthClient).toHaveBeenCalledTimes(1);
+    expect(getClient).not.toHaveBeenCalled();
     expect(result.session?.access_token).toBe('token');
   });
 
