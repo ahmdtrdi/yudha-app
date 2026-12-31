@@ -22,6 +22,11 @@ export class EconomyController {
     return this.economy.getCatalog();
   }
 
+  @Get('interview-quota')
+  getInterviewQuota(@GetUser() user: { id: string }) {
+    return this.economy.getInterviewQuota(user.id);
+  }
+
   @Post('energy-purchases')
   purchaseEnergy(
     @GetUser() user: { id: string },

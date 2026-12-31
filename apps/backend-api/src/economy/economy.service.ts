@@ -37,6 +37,14 @@ export class EconomyService {
     return { data: this.object(data, 'get_economy_state') };
   }
 
+  async getInterviewQuota(userId: string) {
+    const { data, error } = await this.supabase
+      .getClient()
+      .rpc('get_interview_quota_state', { p_user_id: userId });
+    if (error) this.throwEconomyError(error.message);
+    return { data: this.object(data, 'get_interview_quota_state') };
+  }
+
   async getCatalog() {
     const { data, error } = await this.supabase
       .getClient()
@@ -50,12 +58,15 @@ export class EconomyService {
       );
     }
     const policy = this.object(data.policy, 'economy policy');
+    const yCoin = this.object(policy.yCoin, 'yCoin');
     return {
       data: {
         policyVersion: data.id,
         balancingStatus: policy.balancingStatus,
         energy: policy.energy,
-        paidYCoinPackages: (this.object(policy.yCoin, 'yCoin').paidPackages ?? []),
+        paidYCoinPackages: yCoin.paidPackages ?? [],
+        maxPlan: policy.max ?? null,
+        interviewTicket: policy.interview ?? null,
         paidPurchasesEnabled: false,
         disabledCode: 'FEATURE_DISABLED',
       },
@@ -111,6 +122,31 @@ export class EconomyService {
     );
     if (error) this.throwEconomyError(error.message);
     return { data: this.object(data, 'claim_verified_ad_reward') };
+  }
+
+  async applyVerifiedAdMobSsv(verified: {
+    userId: string;
+    rewardType: 'energy' | 'y_coin';
+    placementId: string;
+    provider: string;
+    providerTransactionId: string;
+  }) {
+    const { data, error } = await this.supabase
+      .getClient()
+      .rpc('claim_verified_ad_reward', {
+        p_user_id: verified.userId,
+        p_reward_type: verified.rewardType,
+        p_placement_id: verified.placementId,
+        p_provider: verified.provider,
+        p_provider_transaction_id: verified.providerTransactionId,
+        p_idempotency_key: `admob-ssv:${verified.providerTransactionId}`,
+      });
+    if (error) this.throwEconomyError(error.message);
+    return {
+      verified: true,
+      transactionId: verified.providerTransactionId,
+      data: this.object(data, 'claim_verified_ad_reward'),
+    };
   }
 
   private rewardType(value: unknown): 'energy' | 'y_coin' {

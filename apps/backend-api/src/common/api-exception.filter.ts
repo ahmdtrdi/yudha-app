@@ -66,6 +66,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     for (const code of [
       'INSUFFICIENT_ENERGY',
       'INSUFFICIENT_Y_COIN',
+      'INSUFFICIENT_INTERVIEW_QUOTA',
       'ENERGY_CAP_REACHED',
       'AD_REWARD_LIMIT_REACHED',
       'AD_VERIFICATION_FAILED',

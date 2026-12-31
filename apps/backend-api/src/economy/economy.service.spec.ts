@@ -95,6 +95,35 @@ describe('EconomyService', () => {
     });
   });
 
+  describe('getInterviewQuota', () => {
+    it('returns authoritative YUDHA Max and Interview Ticket quota state', async () => {
+      rpc.mockResolvedValue({
+        data: {
+          max: {
+            active: true,
+            includedSessions: 3,
+            usedSessions: 1,
+            remainingSessions: 2,
+          },
+          tickets: { balance: 1, priceIdr: 15000 },
+          totalAvailableSessions: 3,
+          yCoinFallbackEnabled: false,
+          yCoinCost: 100,
+        },
+        error: null,
+      });
+
+      const quota = await service.getInterviewQuota('user-max');
+
+      expect(rpc).toHaveBeenCalledWith('get_interview_quota_state', {
+        p_user_id: 'user-max',
+      });
+      expect(quota.data.totalAvailableSessions).toBe(3);
+      expect(quota.data.max.remainingSessions).toBe(2);
+      expect(quota.data.tickets.balance).toBe(1);
+    });
+  });
+
   describe('purchaseEnergy', () => {
     it('normalizes a legacy mobile package ID before calling the RPC', async () => {
       rpc.mockResolvedValue({

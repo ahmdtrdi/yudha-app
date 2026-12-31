@@ -64,6 +64,20 @@ describe('ProService', () => {
       });
       expect(result.data.plan.checkoutEnabled).toBe(false);
       expect(result.data.plan.disabledCode).toBe('FEATURE_DISABLED');
+      expect(result.data.plans).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'pro-monthly', tier: 'pro' }),
+          expect.objectContaining({
+            id: 'max-monthly',
+            tier: 'max',
+            priceIdr: 69000,
+            benefits: expect.objectContaining({
+              includedInterviewSessions: 3,
+              interviewRollover: false,
+            }),
+          }),
+        ]),
+      );
       expect(result.data.entitlement.active).toBe(true);
       expect(result.data.exclusiveSkins).toHaveLength(1);
       expect(result.data.betaActivationEnabled).toBe(false);
