@@ -97,8 +97,11 @@ export class InterviewSessionRepository {
   async createChargedSession(input: CreateChargedSessionInput): Promise<{
     session: InterviewSession;
     openingQuestion: InterviewTurn;
+    fundingSource: 'max_allowance' | 'interview_ticket' | 'y_coin';
     chargedYCoins: number;
     yCoins: number;
+    maxAllowanceRemaining?: number;
+    interviewTicketsRemaining?: number;
     replayed: boolean;
   }> {
     const { data, error } = await this.supabaseService
@@ -117,6 +120,7 @@ export class InterviewSessionRepository {
     if (error) {
       if (
         error.message.includes('INSUFFICIENT_Y_COIN') ||
+        error.message.includes('INSUFFICIENT_INTERVIEW_QUOTA') ||
         error.message.includes('IDEMPOTENCY_KEY_REUSED')
       ) {
         throw new ConflictException(error.message);
@@ -135,11 +139,25 @@ export class InterviewSessionRepository {
       this.getOwnedSession(sessionId, input.userId),
       this.getSessionTurn(sessionId, openingQuestionId),
     ]);
+    const rawSource = result.fundingSource;
+    const fundingSource: 'max_allowance' | 'interview_ticket' | 'y_coin' =
+      rawSource === 'max_allowance' || rawSource === 'interview_ticket'
+        ? rawSource
+        : 'y_coin';
     return {
       session,
       openingQuestion,
+      fundingSource,
       chargedYCoins: Number(result.chargedYCoins ?? 0),
       yCoins: Number(result.yCoins ?? 0),
+      maxAllowanceRemaining:
+        typeof result.maxAllowanceRemaining === 'number'
+          ? result.maxAllowanceRemaining
+          : undefined,
+      interviewTicketsRemaining:
+        typeof result.interviewTicketsRemaining === 'number'
+          ? result.interviewTicketsRemaining
+          : undefined,
       replayed: result.replayed === true,
     };
   }

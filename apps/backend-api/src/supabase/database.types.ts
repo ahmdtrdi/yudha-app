@@ -1241,6 +1241,47 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_interview_quota_state: {
+        Args: {
+          p_user_id: string;
+          p_at?: string;
+        };
+        Returns: Json;
+      };
+      grant_interview_tickets: {
+        Args: {
+          p_user_id: string;
+          p_quantity: number;
+          p_reason: string;
+          p_reference_id: Nullable<string>;
+          p_idempotency_key: string;
+        };
+        Returns: Json;
+      };
+      revoke_interview_tickets: {
+        Args: {
+          p_user_id: string;
+          p_quantity: number;
+          p_reference_id: Nullable<string>;
+          p_idempotency_key: string;
+        };
+        Returns: Json;
+      };
+      acquire_cron_lock: {
+        Args: {
+          p_job_name: string;
+          p_owner_id: string;
+          p_lease_seconds?: number;
+        };
+        Returns: boolean;
+      };
+      release_cron_lock: {
+        Args: {
+          p_job_name: string;
+          p_owner_id: string;
+        };
+        Returns: boolean;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

@@ -79,8 +79,15 @@ export class InterviewService {
       status: session.status,
       companyId: session.companyId,
       responseStyle: session.responseStyle,
+      fundingSource: created.fundingSource ?? 'y_coin',
       chargedYCoins: created.chargedYCoins,
       yCoins: created.yCoins,
+      ...(created.maxAllowanceRemaining !== undefined
+        ? { maxAllowanceRemaining: created.maxAllowanceRemaining }
+        : {}),
+      ...(created.interviewTicketsRemaining !== undefined
+        ? { interviewTicketsRemaining: created.interviewTicketsRemaining }
+        : {}),
       replayed: created.replayed,
       openingQuestion: this.toQuestionResponse(
         openingQuestion,

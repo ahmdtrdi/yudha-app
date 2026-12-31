@@ -1055,3 +1055,18 @@
 
 ### Tech Debt
 - This applies database changes only; deployment of the modified API and mobile application is a separate release step.
+
+## 2026-12-31 - Phase 2 Monetization & Worker Prep (YUDHA Max, Interview Tickets, AdMob SSV, Cron Locks)
+
+### Change
+- Added Supabase migration `20261231110000_yudha_max_interview_tickets_and_cron_locks.sql` and companion postcheck:
+  - Added YUDHA Max (`max-monthly`, Rp69,000, 3 included voice interviews/30-day period, no rollover) and standalone Interview Ticket (`interview-ticket-1`, Rp15,000, non-expiring) policy configuration and separate server-owned ledgers (`interview_ticket_transactions`, `interview_allowance_consumptions`, `profiles.interview_ticket_balance`).
+  - Updated `create_interview_session_with_charge` to consume expiring Max allowance first, then purchased Interview Tickets, and fall back to pilot Y-Coins only while `interview.allowYCoinFallback` is enabled (otherwise raising `INSUFFICIENT_INTERVIEW_QUOTA`).
+  - Added `get_interview_quota_state`, `grant_interview_tickets`, `revoke_interview_tickets`, and exposed `GET /economy/interview-quota`, `plans` (Pro + Max) in `ProService`, and `fundingSource` metadata in `InterviewService.startSession`.
+  - Added PostgreSQL lease-based distributed cron locks (`cron_job_locks`, `acquire_cron_lock`, `release_cron_lock`) compatible with PgBouncer transaction pooling.
+- Implemented `AdMobSsvVerifier` (ECDSA SHA-256 verification against Google's rotating verifier keys with 24h caching, key-rotation refresh, `user_id`/`ad_unit`/`timestamp` validation, default disabled via `ADMOB_SSV_ENABLED=false`) and direct `GET /economy/ad-rewards/admob/ssv` callback endpoint.
+- Added `CronLockService` and wired distributed locks into `LearningProjectionWorker` and `NotificationSchedulerService`.
+
+### Tech Debt
+- Real-money Max/Ticket checkout remains gated off (`checkoutEnabled: false`) until Play Console product IDs and commercial cutover are enabled.
+- Apply `20261231110000_yudha_max_interview_tickets_and_cron_locks.sql` to the target Supabase project and configure the AdMob SSV callback URL in AdMob Console before enabling `ADMOB_SSV_ENABLED=true`.
