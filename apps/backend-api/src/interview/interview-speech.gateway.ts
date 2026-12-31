@@ -10,6 +10,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { websocketCorsOptions } from '../common/cors.config';
 import { SupabaseService } from '../supabase/supabase.service';
 import { InterviewService } from './interview.service';
 import { InterviewSessionRepository } from './repositories/interview-session.repository';
@@ -53,15 +54,13 @@ interface FinishAnswerPayload {
 
 @WebSocketGateway({
   namespace: '/interview-speech',
-  cors: { origin: '*' },
+  cors: websocketCorsOptions,
 })
 export class InterviewSpeechGateway
   implements OnGatewayConnection, OnGatewayDisconnect
 {
   private readonly logger = new Logger(InterviewSpeechGateway.name);
   private readonly liveSpeechEnabled: boolean;
-  private readonly devTokensEnabled: boolean;
-  private readonly isProduction: boolean;
   private readonly authentication = new Map<string, Promise<void>>();
 
   @WebSocketServer()
@@ -83,13 +82,6 @@ export class InterviewSpeechGateway
       'INTERVIEW_LIVE_SPEECH_ENABLED',
       false,
     );
-    this.devTokensEnabled = this.readBoolean(
-      'ENABLE_INTERVIEW_DEV_TOKENS',
-      false,
-    );
-    this.isProduction =
-      this.configService.get<string>('NODE_ENV', 'development') ===
-      'production';
   }
 
   handleConnection(client: AuthenticatedSocket) {
@@ -115,15 +107,6 @@ export class InterviewSpeechGateway
       const token = this.extractToken(client);
       if (!token) {
         client.disconnect(true);
-        return;
-      }
-
-      if (
-        !this.isProduction &&
-        this.devTokensEnabled &&
-        (token === 'dev-token' || token === 'dummy-token')
-      ) {
-        client.data.userId = '00000000-0000-0000-0000-000000000001';
         return;
       }
 

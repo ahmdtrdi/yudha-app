@@ -1055,3 +1055,15 @@
 
 ### Tech Debt
 - This applies database changes only; deployment of the modified API and mobile application is a separate release step.
+
+## 2026-12-31 - Production API Security, Supabase Hardening, Healthcheck & PRD Sync
+
+### Change
+- Removed the hardcoded `dev-token` / `dummy-token` auth bypass from `SupabaseAuthGuard` and `InterviewSpeechGateway`.
+- Hardened `SupabaseService` with stateless client options (`persistSession: false`, `autoRefreshToken: false`, `detectSessionInUrl: false`) and added `createAuthClient()` so `AuthService` (`register`/`login`) uses isolated per-request clients instead of mutating the shared admin singleton.
+- Added `helmet`, `@nestjs/throttler` (global configurable IP throttle + strict 10 req/min limit on `/auth/*`), `trust proxy` support, and strict HTTP/WebSocket CORS config (`cors.config.ts`) denying unknown origins in production.
+- Added `@SkipThrottle()` `GET /health` endpoint, structured 500 error logging with `requestId` and stack traces in `ApiExceptionFilter` (plus `429 -> RATE_LIMITED`), aligned `ProService` benefits with PRD (`unlimitedEnergy`, `elevatedDailyCoinCap`, `exclusiveSkinSelection`, `adSuppression`), and synced `apps/backend-api/.env.example`.
+- Resolved duplicate migration timestamp (`20260901090000_solo_balanced_standard.sql` -> `20260901100000_solo_balanced_standard.sql`), added migrations to disable the 1,000-coin `beta-welcome-v1` campaign/trigger (`20261231090000_disable_beta_welcome_rewards.sql`) and harden Supabase RLS policies/grants (`20261231100000_harden_rls_and_grants.sql` + companion postcheck), and documented production SMTP/Auth URL setup (`infra/supabase/production-auth-smtp-setup.md`).
+
+### Tech Debt
+- Database migrations and production Supabase Dashboard SMTP / Auth URL configuration must be applied to the target hosted Supabase project during release.

@@ -64,6 +64,12 @@ describe('ProService', () => {
       });
       expect(result.data.plan.checkoutEnabled).toBe(false);
       expect(result.data.plan.disabledCode).toBe('FEATURE_DISABLED');
+      expect(result.data.plan.benefits).toEqual({
+        unlimitedEnergy: true,
+        elevatedDailyCoinCap: true,
+        exclusiveSkinSelection: true,
+        adSuppression: true,
+      });
       expect(result.data.entitlement.active).toBe(true);
       expect(result.data.exclusiveSkins).toHaveLength(1);
       expect(result.data.betaActivationEnabled).toBe(false);

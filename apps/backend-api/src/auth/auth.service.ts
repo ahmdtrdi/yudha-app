@@ -23,7 +23,7 @@ export class AuthService {
     const password = this.requirePassword(payload.password);
     const target = this.requireRegisterTarget(payload.target);
 
-    const supabase = this.supabaseService.getClient();
+    const supabase = this.supabaseService.createAuthClient();
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -51,7 +51,7 @@ export class AuthService {
     const email = this.requireEmail(payload.email);
     const password = this.requirePassword(payload.password);
 
-    const supabase = this.supabaseService.getClient();
+    const supabase = this.supabaseService.createAuthClient();
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
