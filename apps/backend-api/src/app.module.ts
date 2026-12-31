@@ -19,6 +19,9 @@ import { LearningModule } from './learning/learning.module';
 import { PvpAnalyticsModule } from './pvp-analytics/pvp-analytics.module';
 import { EconomyModule } from './economy/economy.module';
 import { ProModule } from './pro/pro.module';
+import { PlayBillingController } from './billing/play-billing.controller';
+import { PlayBillingService } from './billing/play-billing.service';
+import { PlayNotificationsController } from './billing/play-notifications.controller';
 
 @Module({
   imports: [
@@ -44,7 +47,11 @@ import { ProModule } from './pro/pro.module';
     LearningModule,
     PvpAnalyticsModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [
+    AppController,
+    PlayBillingController,
+    PlayNotificationsController,
+  ],
+  providers: [AppService, PlayBillingService],
 })
 export class AppModule {}

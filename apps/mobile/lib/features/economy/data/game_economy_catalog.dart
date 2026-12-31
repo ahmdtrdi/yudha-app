@@ -16,6 +16,7 @@ class YCoinTopUpPackage {
   final bool isBetaCredit;
 
   int get totalCoins => coins + bonusCoins;
+  String get playId => id.replaceFirst('pack-', 'ycoin_');
 }
 
 enum PassTrack { free, premium }

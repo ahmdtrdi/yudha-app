@@ -10,8 +10,17 @@ import io.flutter.plugin.common.MethodChannel
 import com.google.android.gms.common.GoogleApiAvailabilityLight
 
 class MainActivity : FlutterActivity() {
+    private var playBilling: PlayBillingChannel? = null
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        playBilling?.close()
+        playBilling = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        playBilling = PlayBillingChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.yudha.app/notifications")
             .setMethodCallHandler { call, result ->
                 if (call.method == "playServicesStatus") {

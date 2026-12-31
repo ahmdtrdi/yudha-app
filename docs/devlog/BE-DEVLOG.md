@@ -1055,3 +1055,9 @@
 
 ### Tech Debt
 - This applies database changes only; deployment of the modified API and mobile application is a separate release step.
+
+## 2026-11-25 — Google Play purchase verification and reconciliation
+
+The API verifies account-bound Android Publisher receipts before granting coins or updating Pro. Authenticated Pub/Sub notifications and a scheduled receipt check handle changes after checkout. The Supabase migration records credits and refunds, preserves skin choice across renewals and adds a configurable Solo earning cap for paid Pro periods. The internal-test cap is provisionally 60 per WIB day against 30 for Free. Refunds exceeding available coins are recorded for reconciliation.
+
+The backend built and 37 targeted tests passed. An isolated PostgreSQL fixture exercised migration replay, repeated and duplicate purchases, account binding, a refund, stale receipts, Pro expiry/revocation paths and idempotent skin claims. Staging migration, service credentials, Play notifications and device checkout still require deployment and verification. The pilot defaults to off.

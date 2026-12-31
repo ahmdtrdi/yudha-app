@@ -28,6 +28,12 @@ type DatabaseTable<Row> = {
 export type Database = {
   public: {
     Tables: {
+      google_play_accounts: DatabaseTable<{ account_hash: string; user_id: string }>;
+      google_play_receipts: DatabaseTable<{
+        purchase_token: string; product_id: string; user_id: string;
+        verified_at: string; next_check_at: Nullable<string>; created_at: string;
+        coins_per_unit: number; credited_units: number; unrecovered_coins: number;
+      }>;
       beta_welcome_campaigns: DatabaseTable<{
         id: string; starts_at: string; enabled: boolean;
         coin_amount: number; energy_amount: number;
@@ -1041,6 +1047,12 @@ export type Database = {
       };
     };
     Functions: {
+      apply_google_play_purchase: {
+        Args: { p_user_id: string; p_token: string; p_product: string; p_verified_at: string;
+          p_units: number; p_state: string; p_start: Nullable<string>; p_end: Nullable<string> };
+        Returns: undefined;
+      };
+      claim_google_play_pro_skin: { Args: { p_user_id: string; p_skin: string }; Returns: undefined };
       grant_beta_welcome_reward: { Args: { p_user_id: string }; Returns: undefined };
       get_beta_welcome_reward: { Args: { p_user_id: string }; Returns: Json };
       acknowledge_beta_welcome_reward: { Args: { p_user_id: string }; Returns: Json };

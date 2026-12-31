@@ -3265,3 +3265,9 @@
 ### Tech Debt
 - Release together with the API contract and database migration; online deployment is outside this local change.
 - Cleaned an unused local binding (preserving the provider subscription) and sorted test imports found by Dart analysis.
+
+## 2026-11-25 — Google Play checkout for Y-Coin and monthly Pro
+
+The Android store and Pro page use Google Play Billing 8.3 through a Flutter platform channel. The billing build reads localized prices, restores purchases on sign-in and resume, and opens subscription management. The API owns delivery. The pilot keeps its free credit separate from the four paid packages. Release signing reads the YUDHA upload key configuration.
+
+Eight targeted Flutter tests passed, including repeat checkout protection, restoration, pending payments, pilot gating and entitlement parsing. Static analysis passed for the changed purchase flow. A release bundle could not be built locally because Google Maven was unreachable. Run the signed build and license-test scenarios in docs/skill/google_play_billing.md before release.

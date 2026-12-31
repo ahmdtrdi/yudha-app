@@ -44,7 +44,7 @@ class BackendGameEconomyRepository extends GameEconomyRepository {
       nextRefillAt: energyObj['nextRefillAt'] != null
           ? DateTime.tryParse(energyObj['nextRefillAt'].toString())
           : null,
-      isPro: proObj['isActive'] == true || data['isPro'] == true,
+      isPro: proObj['active'] == true || proObj['isActive'] == true || data['isPro'] == true,
       proExpiresAt: proObj['expiresAt'] != null
           ? DateTime.tryParse(proObj['expiresAt'].toString())
           : null,
@@ -93,7 +93,7 @@ class BackendGameEconomyRepository extends GameEconomyRepository {
       battleAssetPath: visual?.battleAssetPath,
       destroyedAssetPath: visual?.destroyedAssetPath,
       characterVisuals: visual?.characterVisuals,
-      passExclusive: data['passExclusive'] == true,
+      passExclusive: data['proExclusive'] == true || data['passExclusive'] == true,
     );
   }
 

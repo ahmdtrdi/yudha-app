@@ -34,6 +34,7 @@
     "@nestjs/websockets": "^11.2.3",
     "@supabase/supabase-js": "^2.99.1",
     "firebase-admin": "^13.10.0",
+    "google-auth-library": "^10.9.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.3"

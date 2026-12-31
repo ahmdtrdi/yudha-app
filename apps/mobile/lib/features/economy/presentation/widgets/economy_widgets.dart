@@ -6,11 +6,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:yudha_mobile/core/theme/app_colors.dart';
 import 'package:yudha_mobile/features/economy/application/game_economy_controller.dart';
 import 'package:yudha_mobile/features/economy/application/game_economy_providers.dart';
+import 'package:yudha_mobile/features/economy/application/play_billing.dart';
 import 'package:yudha_mobile/features/economy/data/game_economy_catalog.dart';
 import 'package:yudha_mobile/features/economy/domain/entities/arena_visual_theme.dart';
 import 'package:yudha_mobile/features/economy/domain/entities/cosmetic_item.dart';
 import 'package:yudha_mobile/features/economy/domain/entities/game_economy_state.dart';
-import 'package:yudha_mobile/features/economy/presentation/widgets/payment_confirmation_modal.dart';
 
 String formatYCoins(int value) {
   final String digits = value.toString();
@@ -763,27 +763,6 @@ class _YCoinTopUpSheet extends ConsumerStatefulWidget {
 class _YCoinTopUpSheetState extends ConsumerState<_YCoinTopUpSheet> {
   String? _pendingPackageId;
 
-  Future<void> _handlePackageTap(YCoinTopUpPackage package) async {
-    if (_pendingPackageId != null) {
-      return;
-    }
-    final bool? confirmed = await showDummyPaymentConfirmation(
-      context: context,
-      title: '+${formatYCoins(package.totalCoins)} Y-Coin',
-      subtitle: package.bonusCoins > 0
-          ? 'Termasuk bonus +${package.bonusCoins} Y-Coin (Paket Beta)'
-          : 'Paket Y-Coin Top Up (Beta Access Available)',
-      priceLabel: '${package.priceLabel} (Beta)',
-      badgeText: 'BETA ACCESS AVAILABLE',
-      icon: Icons.monetization_on_rounded,
-      themeColor: AppColors.levelUpTeal,
-    );
-
-    if (confirmed == true && mounted) {
-      await _topUp(package);
-    }
-  }
-
   Future<void> _topUp(YCoinTopUpPackage package) async {
     if (_pendingPackageId != null) {
       return;
@@ -813,6 +792,7 @@ class _YCoinTopUpSheetState extends ConsumerState<_YCoinTopUpSheet> {
   @override
   Widget build(BuildContext context) {
     final GameEconomyState economy = ref.watch(gameEconomyProvider);
+    final billing = ref.watch(playBillingProvider);
     final int? balance = economy.isAuthoritative ? economy.yCoins : null;
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
 
@@ -854,7 +834,7 @@ class _YCoinTopUpSheetState extends ConsumerState<_YCoinTopUpSheet> {
                         ),
                       ),
                       Text(
-                        'Saldo beta saat ini',
+                        'Saldo saat ini',
                         style: GoogleFonts.dmSans(
                           color: AppColors.textMuted,
                           fontSize: 12,
@@ -905,7 +885,7 @@ class _YCoinTopUpSheetState extends ConsumerState<_YCoinTopUpSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Beta sandbox: konfirmasi pembayaran simulasi. Semua paket aktif (Beta Access Available).',
+                      playBuild ? (billing.message ?? 'Pembelian melalui Google Play.') : 'Paket berbayar tersedia setelah masa beta.',
                       style: GoogleFonts.dmSans(
                         color: const Color(0xFF6E4B12),
                         fontSize: 11.5,
@@ -918,21 +898,22 @@ class _YCoinTopUpSheetState extends ConsumerState<_YCoinTopUpSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            if (playBuild) TextButton(onPressed: billing.sync, child: const Text('Sinkronkan pembelian')),
             Flexible(
               child: SingleChildScrollView(
                 child: Column(
                   children: GameEconomyCatalog.topUpPackages
+                      .where((p) => !playBuild || !p.isBetaCredit)
                       .map(
                         (YCoinTopUpPackage package) => Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: _TopUpPackageTile(
                             package: package,
-                            isLoading: _pendingPackageId == package.id,
-                            onTap:
-                                economy.isAuthoritative &&
-                                    _pendingPackageId == null
-                                ? () => _handlePackageTap(package)
-                                : null,
+                            price: package.isBetaCredit ? package.priceLabel : billing.prices[package.playId] ?? 'Belum tersedia',
+                            isLoading: _pendingPackageId == package.id || billing.buying == package.playId,
+                            onTap: !economy.isAuthoritative || _pendingPackageId != null ? null
+                                : package.isBetaCredit ? () => _topUp(package)
+                                : billing.canBuy(package.playId) ? () => billing.buy(package.playId) : null,
                           ),
                         ),
                       )
@@ -950,11 +931,13 @@ class _YCoinTopUpSheetState extends ConsumerState<_YCoinTopUpSheet> {
 class _TopUpPackageTile extends StatelessWidget {
   const _TopUpPackageTile({
     required this.package,
+    required this.price,
     required this.isLoading,
     required this.onTap,
   });
 
   final YCoinTopUpPackage package;
+  final String price;
   final bool isLoading;
   final VoidCallback? onTap;
 
@@ -993,8 +976,8 @@ class _TopUpPackageTile extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Container(
+                        if (package.isBetaCredit) const SizedBox(width: 6),
+                        if (package.isBetaCredit) Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 5,
                             vertical: 2,
@@ -1015,9 +998,8 @@ class _TopUpPackageTile extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      package.bonusCoins > 0
-                          ? 'Bonus +${package.bonusCoins} • Beta Access Available'
-                          : 'Beta Access Available',
+                      package.isBetaCredit ? 'Kredit beta' : package.bonusCoins > 0
+                          ? 'Termasuk bonus +${package.bonusCoins} Y-Coin' : 'Pembelian satu kali',
                       style: GoogleFonts.dmSans(
                         color: AppColors.levelUpTeal,
                         fontSize: 10.5,
@@ -1050,7 +1032,7 @@ class _TopUpPackageTile extends StatelessWidget {
                           borderRadius: BorderRadius.circular(11),
                         ),
                         child: Text(
-                          package.priceLabel,
+                          price,
                           style: GoogleFonts.dmSans(
                             color: Colors.white,
                             fontSize: 11,

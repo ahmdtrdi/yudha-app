@@ -160,6 +160,9 @@ class GameEconomyController extends StateNotifier<GameEconomyState> {
   Future<EconomyActionResult> topUpAuthoritative(
     YCoinTopUpPackage package,
   ) async {
+    if (!package.isBetaCredit) {
+      return const EconomyActionResult(success: false, message: 'Paket berbayar menggunakan Google Play.');
+    }
     final EconomyActionResult? unavailable = _mutationUnavailable();
     if (unavailable != null) return unavailable;
     return _runMutation(

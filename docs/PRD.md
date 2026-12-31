@@ -968,6 +968,7 @@ Rank points are floored at zero. The Ranked delta commits before a first-of-day 
   - Activations enforce one active period per user; duplicate active periods reject with `PRO_ALREADY_ACTIVE`.
 - **Production Checkout**:
   - All real-money checkout endpoints remain disabled catalog stubs (`FEATURE_DISABLED`) with Indonesian copy until payment processing is configured.
+  - Android Google Play checkout for the four catalog Y-Coin packages and monthly Pro is opt-in. The pilot defaults to off. Internal testing uses license-test receipts and a staging account allowlist. See [Google Play Billing setup](skill/google_play_billing.md) for the API, rollout, and acceptance tests. Live rollout remains subject to Section 1.4.
 
 ### 6.5 Rewarded ads server verification
 

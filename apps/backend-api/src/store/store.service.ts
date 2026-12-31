@@ -206,6 +206,13 @@ export class StoreService {
   }
 
   private betaCreditEnabled() {
+    if (
+      ['test', 'live'].includes(
+        this.configService.get<string>('GOOGLE_PLAY_BILLING_MODE', 'off'),
+      )
+    ) {
+      return false;
+    }
     return (
       this.configService
         .get<string>('ENABLE_BETA_ECONOMY_CREDIT', 'false')

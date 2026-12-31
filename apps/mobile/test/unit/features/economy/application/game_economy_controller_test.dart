@@ -69,7 +69,7 @@ void main() {
     expect(repository.betaCreditCalls, 1);
   });
 
-  test('all top-up packages grant beta credit in beta mode', () async {
+  test('a paid package cannot use the beta credit endpoint', () async {
     final _FakeRepository repository = _FakeRepository();
     final GameEconomyController controller = GameEconomyController(
       repository: repository,
@@ -80,9 +80,9 @@ void main() {
       GameEconomyCatalog.topUpPackages[1],
     );
 
-    expect(result.success, isTrue);
-    expect(repository.betaCreditCalls, 1);
-    expect(controller.state.yCoins, 1000);
+    expect(result.success, isFalse);
+    expect(repository.betaCreditCalls, 0);
+    expect(controller.state.yCoins, 500);
   });
 }
 
@@ -110,6 +110,10 @@ class _FakeRepository extends GameEconomyRepository {
   AuthoritativeEconomySnapshot _snapshot(int coins) {
     return AuthoritativeEconomySnapshot(
       coins: coins,
+      energy: 10,
+      maxEnergy: 100,
+      dailyRefillTarget: 10,
+      isPro: false,
       ownedItemIds: const <String>{
         GameEconomyCatalog.defaultCharacterId,
         GameEconomyCatalog.defaultTowerId,
@@ -134,6 +138,9 @@ class _FakeRepository extends GameEconomyRepository {
     betaCreditCalls += 1;
     return _snapshot(500 + coins);
   }
+
+  @override
+  Future<AuthoritativeEconomySnapshot> purchaseEnergyPack(String packageId) async => _snapshot(450);
 
   @override
   Future<AuthoritativeEconomySnapshot> purchaseAndEquip(

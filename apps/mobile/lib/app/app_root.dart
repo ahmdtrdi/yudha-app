@@ -8,6 +8,7 @@ import 'package:yudha_mobile/app/router/app_router.dart';
 import 'package:yudha_mobile/core/theme/app_theme.dart';
 import 'package:yudha_mobile/features/auth/application/auth_providers.dart';
 import 'package:yudha_mobile/features/economy/application/game_economy_providers.dart';
+import 'package:yudha_mobile/features/economy/application/play_billing.dart';
 import 'package:yudha_mobile/features/notifications/application/daily_reminder_providers.dart';
 import 'package:yudha_mobile/features/notifications/domain/daily_reminder_state.dart';
 import 'package:yudha_mobile/features/pass/application/hired_pass_providers.dart';
@@ -38,6 +39,7 @@ class _AppRootState extends ConsumerState<AppRoot> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed &&
         ref.read(isAuthenticatedProvider)) {
       unawaited(ref.read(gameEconomyProvider.notifier).refresh());
+      if (playBuild) unawaited(ref.read(playBillingProvider).sync());
       unawaited(ref.read(dailyReminderProvider.notifier).syncInstallation());
     }
   }
@@ -45,6 +47,7 @@ class _AppRootState extends ConsumerState<AppRoot> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final bool isAuthenticated = ref.watch(isAuthenticatedProvider);
+    if (playBuild) ref.watch(playBillingProvider.select((billing) => billing.user));
     ref.watch(dailyReminderProvider);
     ref.listen<bool>(isAuthenticatedProvider, (bool? previous, bool next) {
       if (previous == true && !next) {

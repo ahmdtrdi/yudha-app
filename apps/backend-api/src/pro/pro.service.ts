@@ -45,7 +45,11 @@ export class ProService {
           durationDays: 30,
           checkoutEnabled: false,
           disabledCode: 'FEATURE_DISABLED',
-          benefits: { unlimitedEnergy: true, monthlyYCoins: 500 },
+          benefits: {
+            unlimitedEnergy: true,
+            elevatedDailyCoinCap: true,
+            exclusiveSkinSelection: true,
+          },
         },
         entitlement: economy.pro,
         exclusiveSkins: items ?? [],
@@ -96,6 +100,13 @@ export class ProService {
   }
 
   private betaEnabled() {
+    if (
+      ['test', 'live'].includes(
+        this.config.get<string>('GOOGLE_PLAY_BILLING_MODE', 'off'),
+      )
+    ) {
+      return false;
+    }
     return (
       this.config.get<string>('ENABLE_BETA_PRO_ACTIVATION', 'false')
         .trim()

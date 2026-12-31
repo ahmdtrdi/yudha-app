@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:yudha_mobile/core/theme/app_colors.dart';
 import 'package:yudha_mobile/features/economy/application/game_economy_providers.dart';
+import 'package:yudha_mobile/features/economy/application/play_billing.dart';
 import 'package:yudha_mobile/features/economy/presentation/widgets/economy_widgets.dart';
 
 class HiredPassPage extends ConsumerWidget {
@@ -12,6 +13,9 @@ class HiredPassPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final economy = ref.watch(gameEconomyProvider);
+    final billing = ref.watch(playBillingProvider);
+    final price = billing.prices[playProId];
+    final skins = economy.characters.where((s) => s.passExclusive && !economy.owns(s.id));
 
     return Scaffold(
       body: Container(
@@ -64,9 +68,7 @@ class HiredPassPage extends ConsumerWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: ListView(
                     children: <Widget>[
                       Column(
                         mainAxisSize: MainAxisSize.min,
@@ -96,6 +98,7 @@ class HiredPassPage extends ConsumerWidget {
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
+                          const SizedBox(height: 16),
                           _buildClayBenefitCard(
                             icon: Icons.bolt_rounded,
                             iconColor: const Color(0xFFFF9800),
@@ -107,9 +110,9 @@ class HiredPassPage extends ConsumerWidget {
                           _buildClayBenefitCard(
                             icon: Icons.monetization_on_rounded,
                             iconColor: const Color(0xFFFFC857),
-                            title: '+500 Y-Coins Monthly',
+                            title: 'Batas Y-Coin harian lebih tinggi',
                             subtitle:
-                                'Bonus hibah 500 Y-Coins otomatis tiap siklus 30 hari.',
+                                'Kumpulkan lebih banyak Y-Coin dengan bermain Solo.',
                           ),
                           const SizedBox(height: 12),
                           _buildClayBenefitCard(
@@ -129,6 +132,7 @@ class HiredPassPage extends ConsumerWidget {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 16),
                       if (economy.isPro)
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -189,17 +193,7 @@ class HiredPassPage extends ConsumerWidget {
                           child: Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap: () {
-                                ScaffoldMessenger.of(
-                                  context,
-                                ).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Fitur langganan YUDHA Pro akan segera aktif!',
-                                    ),
-                                  ),
-                                );
-                              },
+                              onTap: economy.isAuthoritative && billing.canBuy(playProId) ? () => billing.buy(playProId) : null,
                               borderRadius: BorderRadius.circular(18),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -207,7 +201,7 @@ class HiredPassPage extends ConsumerWidget {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    'LANGGANAN YUDHA PRO',
+                                    price == null ? 'Langganan belum tersedia' : 'Langganan $price / bulan',
                                     style: GoogleFonts.fredoka(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800,
@@ -220,6 +214,21 @@ class HiredPassPage extends ConsumerWidget {
                             ),
                           ),
                         ),
+                      if (playBuild) ...[
+                        if (economy.isPro)
+                          TextButton(onPressed: billing.manageSubscription, child: const Text('Kelola langganan di Google Play', style: TextStyle(color: Colors.white))),
+                        if (economy.isPro && billing.skinAvailable && skins.isNotEmpty)
+                          PopupMenuButton<String>(
+                            onSelected: billing.claimSkin,
+                            itemBuilder: (_) => skins.map((s) => PopupMenuItem(value: s.id, child: Text(s.name))).toList(),
+                            child: const Padding(padding: EdgeInsets.all(12), child: Text('Pilih skin Pro', textAlign: TextAlign.center, style: TextStyle(color: Colors.white))),
+                          ),
+                        const SizedBox(height: 8),
+                        const Text('Diperpanjang otomatis setiap bulan. Kelola atau batalkan melalui menu Langganan di Play Store.',
+                            textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+                        if (billing.message != null) Text(billing.message!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                        TextButton(onPressed: billing.sync, child: const Text('Sinkronkan pembelian', style: TextStyle(color: Colors.white))),
+                      ],
                     ],
                   ),
                 ),
